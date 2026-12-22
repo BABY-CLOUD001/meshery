@@ -301,8 +301,11 @@ func DesignNameFromFileName(fileName string) string {
 	if fileName == "" {
 		return ""
 	}
-	name := strings.TrimSuffix(fileName, ".tar.gz")
-	return strings.TrimSuffix(name, filepath.Ext(name))
+	if len(fileName) >= len(".tar.gz") &&
+		strings.EqualFold(fileName[len(fileName)-len(".tar.gz"):], ".tar.gz") {
+		return fileName[:len(fileName)-len(".tar.gz")]
+	}
+	return strings.TrimSuffix(fileName, filepath.Ext(fileName))
 }
 
 // maxUnmatchedResourcesInError caps how many unmatched resource references
@@ -324,6 +327,9 @@ func k8sResourceRef(manifest map[string]interface{}) string {
 		return apiVersion + " " + kind
 	}
 }
+
+// ErrEmptyK8sManifest distinguishes an empty render from resources the registry could not match.
+var ErrEmptyK8sManifest = ErrParseK8sManifest(fmt.Errorf("kubernetes manifest is empty"))
 
 func NewPatternFileFromK8sManifest(data string, fileName string, ignoreErrors bool, reg *registry.RegistryManager) (pattern.PatternFile, error) {
 	fileName = DesignNameFromFileName(fileName)
@@ -399,7 +405,7 @@ func NewPatternFileFromK8sManifest(data string, fileName string, ignoreErrors bo
 	}
 
 	if resourceCount == 0 {
-		return pattern, ErrParseK8sManifest(fmt.Errorf("kubernetes manifest is empty"))
+		return pattern, ErrEmptyK8sManifest
 	}
 
 	// A non-empty manifest that produced zero components means every resource

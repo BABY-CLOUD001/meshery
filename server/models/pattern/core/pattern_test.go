@@ -31,6 +31,16 @@ func TestDesignNameFromFileName(t *testing.T) {
 			expectedName: "my-chart",
 		},
 		{
+			name:         "given versioned tar.gz file when DesignNameFromFileName then preserve version dots",
+			fileName:     "shop-1.2.3.tar.gz",
+			expectedName: "shop-1.2.3",
+		},
+		{
+			name:         "given uppercase tar.gz file when DesignNameFromFileName then strip compound extension case-insensitively",
+			fileName:     "shop-1.2.3.TAR.GZ",
+			expectedName: "shop-1.2.3",
+		},
+		{
 			name:         "given json file when DesignNameFromFileName then return name",
 			fileName:     "config.json",
 			expectedName: "config",
@@ -100,7 +110,7 @@ func TestDesignNameFromFileName(t *testing.T) {
 // newEmptyTestRegistry builds a file-backed registry holding zero registered
 // components, reproducing the startup window in which a fresh server has not
 // finished model registration yet (meshmodel schema exists, but no rows).
-func newEmptyTestRegistry(t *testing.T) *registry.RegistryManager {
+func newEmptyTestRegistry(t testing.TB) *registry.RegistryManager {
 	t.Helper()
 
 	db, err := database.New(database.Options{Engine: database.SQLITE, Filename: filepath.Join(t.TempDir(), "registry.db")})
