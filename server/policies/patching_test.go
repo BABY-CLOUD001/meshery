@@ -2501,10 +2501,10 @@ func TestApplyConfigRemoves_DedupKeyUnambiguous(t *testing.T) {
 }
 
 
-// TestEndpointSliceWalletDoesNotRenameService verifies regression for #26006:
-// changing an EndpointSlice's kubernetes.io/service-name label should not
-// overwrite the previously linked Service's configuration.metadata.name.
-func TestEndpointSliceWalletDoesNotRenameService(t *testing.T) {
+// TestEndpointSliceWalletUsesServiceName verifies regression for #26006:
+// the Service name is the source of truth for the EndpointSlice
+// kubernetes.io/service-name label.
+func TestEndpointSliceWalletUsesServiceName(t *testing.T) {
 	epID, _ := uuid.FromString("00000000-0000-0000-0000-000000000001")
 	svcID, _ := uuid.FromString("00000000-0000-0000-0000-000000000002")
 
@@ -2543,8 +2543,8 @@ func TestEndpointSliceWalletDoesNotRenameService(t *testing.T) {
 			Allow: relationship.Selector{
 				From: []relationship.SelectorItem{
 					{
-						ID:   &epID,
-						Kind: strPtr("EndpointSlice"),
+						ID:   &svcID,
+						Kind: strPtr("Service"),
 						RelationshipDefinitionSelectorsPatch: &relationship.RelationshipDefinitionSelectorsPatch{
 							MutatorRef: &mutatorRef,
 						},
@@ -2552,8 +2552,8 @@ func TestEndpointSliceWalletDoesNotRenameService(t *testing.T) {
 				},
 				To: []relationship.SelectorItem{
 					{
-						ID:   &svcID,
-						Kind: strPtr("Service"),
+						ID:   &epID,
+						Kind: strPtr("EndpointSlice"),
 						RelationshipDefinitionSelectorsPatch: &relationship.RelationshipDefinitionSelectorsPatch{
 							MutatedRef: &mutatedRef,
 						},
@@ -2584,14 +2584,29 @@ func TestEndpointSliceWalletDoesNotRenameService(t *testing.T) {
 		t.Fatalf("EvaluateDesign failed: %v", err)
 	}
 
+	foundService := false
+	foundEndpointSlice := false
 	for _, comp := range resp.Design.Components {
 		if comp.Component.Kind == "Service" {
+			foundService = true
 			meta, _ := comp.Configuration["metadata"].(map[string]interface{})
 			if meta["name"] != "web" {
 				t.Errorf("Expected Service metadata.name to remain 'web', got %v", meta["name"])
 			}
-			return
+		}
+		if comp.Component.Kind == "EndpointSlice" {
+			foundEndpointSlice = true
+			meta, _ := comp.Configuration["metadata"].(map[string]interface{})
+			labels, _ := meta["labels"].(map[string]interface{})
+			if labels["kubernetes.io/service-name"] != "web" {
+				t.Errorf("Expected EndpointSlice service-name label to be 'web', got %v", labels["kubernetes.io/service-name"])
+			}
 		}
 	}
-	t.Fatal("Service not found in evaluation response")
+	if !foundService {
+		t.Fatal("Service not found in evaluation response")
+	}
+	if !foundEndpointSlice {
+		t.Fatal("EndpointSlice not found in evaluation response")
+	}
 }
